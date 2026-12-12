@@ -33,40 +33,67 @@ class SourceGateTest(unittest.TestCase):
         (self.root / "packages.json").write_text(json.dumps(self.manifest))
 
     def test_exact_exception_and_latest_only(self):
-        result = module.policy(self.root, "linux/amd64", self.index)["policies"]
+        result = module.policy(self.root, "linux/amd64", self.index, "3.25.0")["policies"]
         self.assertEqual(set(result[0]["config"]["ignored_packages"]), {
             "pkg:apk/alpine/busybox-binsh@1.38.0-r9?arch=x86_64&distro=alpine-3.25.0&upstream=busybox",
             "pkg:apk/alpine/busybox-binsh@1.38.0-r9?os_name=alpine&os_version=3.25",
             "pkg:apk/alpine/busybox@1.38.0-r9?os_name=alpine&os_version=3.25"})
         self.assertEqual(result[1]["config"]["allowed_base_images"], ["docker.io/library/alpine:latest"])
-        self.assertFalse(result[1]["config"]["allowed_distros_only"])
+        self.assertTrue(result[1]["config"]["allowed_distros_only"])
+        self.assertEqual(result[1]["config"]["allowed_distros"], [{"name": "alpine", "version": "3.25"}])
+
+    def test_new_version_of_approved_combination_is_accepted(self):
+        self.manifest["packages"][0]["version"] = "99.0-r0"
+        self.write_manifest()
+        module.policy(self.root, "linux/amd64", self.index, "3.25.0")
+
+    def test_new_package_origin_and_license_each_require_review(self):
+        for field, value in [("name", "new-package"), ("origin", "unreviewed-origin"),
+                             ("license", "GPL-3.0-only"), ("license", "Unknown-License")]:
+            with self.subTest(field=field, value=value):
+                original = self.manifest["packages"][0][field]
+                self.manifest["packages"][0][field] = value
+                self.write_manifest()
+                with self.assertRaisesRegex(ValueError, "Unapproved package"):
+                    module.policy(self.root, "linux/amd64", self.index, "3.25.0")
+                self.manifest["packages"][0][field] = original
+
+    def test_candidate_cannot_approve_its_own_distribution(self):
+        with self.assertRaisesRegex(ValueError, "does not match official"):
+            module.policy(self.root, "linux/amd64", self.index, "3.26.0")
+
+    def test_wrong_architecture_rejected(self):
+        self.manifest["packages"][0]["arch"] = "aarch64"
+        self.write_manifest()
+        with self.assertRaisesRegex(ValueError, "architecture mismatch"):
+            module.policy(self.root, "linux/amd64", self.index, "3.25.0")
 
     def test_tampered_source_rejected(self):
         (self.root / "busybox.src.tar.gz").write_bytes(b"tampered")
         with self.assertRaisesRegex(ValueError, "checksum mismatch"):
-            module.policy(self.root, "linux/amd64", self.index)
+            module.policy(self.root, "linux/amd64", self.index, "3.25.0")
 
     def test_uncovered_package_rejected(self):
         self.manifest["packages"][0]["source"] = "missing.src.tar.gz"
         self.write_manifest()
         with self.assertRaisesRegex(ValueError, "Missing sources"):
-            module.policy(self.root, "linux/amd64", self.index)
+            module.policy(self.root, "linux/amd64", self.index, "3.25.0")
 
     def test_missing_license_rejected(self):
         (self.root / "licenses/GPL-2.0-only.txt").unlink()
         with self.assertRaisesRegex(ValueError, "Missing license"):
-            module.policy(self.root, "linux/amd64", self.index)
+            module.policy(self.root, "linux/amd64", self.index, "3.25.0")
 
     def test_traversal_rejected(self):
         self.manifest["sources"] = {"../outside.src.tar.gz": "ignored"}
         self.write_manifest()
         with self.assertRaisesRegex(ValueError, "Invalid source"):
-            module.policy(self.root, "linux/amd64", self.index)
+            module.policy(self.root, "linux/amd64", self.index, "3.25.0")
 
     def test_sqlite_source_tampering_rejected(self):
         (self.root / "sqlite.tar.gz").write_bytes(b"tampered")
         with self.assertRaisesRegex(ValueError, "SQLite source checksum"):
-            module.policy(self.root, "linux/amd64", self.index)
+            module.policy(self.root, "linux/amd64", self.index, "3.25.0")
 
 
 class SmokeAssertionTest(unittest.TestCase):

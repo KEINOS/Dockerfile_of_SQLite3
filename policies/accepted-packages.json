@@ -1,0 +1,191 @@
+{
+  "description": "Reviewed Alpine package/origin/SPDX-expression combinations. Version updates are allowed; new combinations require review. This is project acceptance, not legal certification.",
+  "packages": [
+    {
+      "scope": "packages",
+      "name": "alpine-baselayout",
+      "origin": "alpine-baselayout",
+      "license": "GPL-2.0-only"
+    },
+    {
+      "scope": "packages",
+      "name": "alpine-baselayout-data",
+      "origin": "alpine-baselayout",
+      "license": "GPL-2.0-only"
+    },
+    {
+      "scope": "packages",
+      "name": "alpine-keys",
+      "origin": "alpine-keys",
+      "license": "MIT"
+    },
+    {
+      "scope": "packages",
+      "name": "alpine-release",
+      "origin": "alpine-base",
+      "license": "MIT"
+    },
+    {
+      "scope": "packages",
+      "name": "apk-tools",
+      "origin": "apk-tools",
+      "license": "GPL-2.0-only"
+    },
+    {
+      "scope": "packages",
+      "name": "busybox",
+      "origin": "busybox",
+      "license": "GPL-2.0-only"
+    },
+    {
+      "scope": "packages",
+      "name": "busybox-binsh",
+      "origin": "busybox",
+      "license": "GPL-2.0-only"
+    },
+    {
+      "scope": "packages",
+      "name": "ca-certificates-bundle",
+      "origin": "ca-certificates",
+      "license": "MPL-2.0 AND MIT"
+    },
+    {
+      "scope": "packages",
+      "name": "libapk",
+      "origin": "apk-tools",
+      "license": "GPL-2.0-only"
+    },
+    {
+      "scope": "packages",
+      "name": "libcrypto3",
+      "origin": "openssl",
+      "license": "Apache-2.0"
+    },
+    {
+      "scope": "packages",
+      "name": "libssl3",
+      "origin": "openssl",
+      "license": "Apache-2.0"
+    },
+    {
+      "scope": "packages",
+      "name": "musl",
+      "origin": "musl",
+      "license": "MIT"
+    },
+    {
+      "scope": "packages",
+      "name": "musl-utils",
+      "origin": "musl",
+      "license": "MIT AND BSD-2-Clause AND GPL-2.0-or-later"
+    },
+    {
+      "scope": "packages",
+      "name": "scanelf",
+      "origin": "pax-utils",
+      "license": "GPL-2.0-only"
+    },
+    {
+      "scope": "packages",
+      "name": "ssl_client",
+      "origin": "busybox",
+      "license": "GPL-2.0-only"
+    },
+    {
+      "scope": "packages",
+      "name": "tini",
+      "origin": "tini",
+      "license": "MIT"
+    },
+    {
+      "scope": "packages",
+      "name": "zlib",
+      "origin": "zlib",
+      "license": "Zlib"
+    },
+    {
+      "scope": "static_link_inputs",
+      "name": "g++",
+      "origin": "gcc",
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+    },
+    {
+      "scope": "static_link_inputs",
+      "name": "gcc",
+      "origin": "gcc",
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+    },
+    {
+      "scope": "static_link_inputs",
+      "name": "libatomic",
+      "origin": "gcc",
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+    },
+    {
+      "scope": "static_link_inputs",
+      "name": "libgcc",
+      "origin": "gcc",
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+    },
+    {
+      "scope": "static_link_inputs",
+      "name": "libgcc-static",
+      "origin": "gcc",
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+    },
+    {
+      "scope": "static_link_inputs",
+      "name": "libgomp",
+      "origin": "gcc",
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+    },
+    {
+      "scope": "static_link_inputs",
+      "name": "libstdc++",
+      "origin": "gcc",
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+    },
+    {
+      "scope": "static_link_inputs",
+      "name": "libstdc++-dev",
+      "origin": "gcc",
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+    },
+    {
+      "scope": "static_link_inputs",
+      "name": "musl",
+      "origin": "musl",
+      "license": "MIT"
+    },
+    {
+      "scope": "static_link_inputs",
+      "name": "musl-dev",
+      "origin": "musl",
+      "license": "MIT"
+    },
+    {
+      "scope": "static_link_inputs",
+      "name": "musl-utils",
+      "origin": "musl",
+      "license": "MIT AND BSD-2-Clause AND GPL-2.0-or-later"
+    },
+    {
+      "scope": "static_link_inputs",
+      "name": "zlib",
+      "origin": "zlib",
+      "license": "Zlib"
+    },
+    {
+      "scope": "static_link_inputs",
+      "name": "zlib-dev",
+      "origin": "zlib",
+      "license": "Zlib"
+    },
+    {
+      "scope": "static_link_inputs",
+      "name": "zlib-static",
+      "origin": "zlib",
+      "license": "Zlib"
+    }
+  ]
+}
