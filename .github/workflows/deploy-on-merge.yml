@@ -52,7 +52,15 @@ jobs:
             container=$(docker create --platform "$platform" "keinos/sqlite3@$digest")
             docker cp "$container:/usr/share/sqlite3/licensing" "/tmp/licensing-$arch"
             docker rm "$container"
-            python3 scripts/scout-policy.py "/tmp/licensing-$arch" > "/tmp/policy-$arch.json"
+            python3 scripts/scout-policy.py "/tmp/licensing-$arch" "$platform" > "/tmp/policy-$arch.json"
+          done
+          reference=$(awk '{print $1,$2,$3,$4}' /tmp/licensing-amd64/sqlite-version.txt)
+          for arch in arm64 armv7 armv6; do
+            actual=$(awk '{print $1,$2,$3,$4}' "/tmp/licensing-$arch/sqlite-version.txt")
+            if [ "$actual" != "$reference" ]; then
+              echo "SQLite source ID differs between platforms: $arch" >&2
+              exit 1
+            fi
           done
           version=$(awk '{print $1}' /tmp/licensing-amd64/sqlite-version.txt)
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -93,6 +101,50 @@ jobs:
           command: policy
           image: ${{ steps.build.outputs.image }}
           platform: linux/arm/v6
+          policy-config: /tmp/policy-armv6.json
+          exit-code: true
+          write-comment: false
+
+      - name: Verify latest Alpine (amd64)
+        uses: docker/scout-action@v1
+        with:
+          command: policy
+          image: ${{ steps.build.outputs.image }}
+          platform: linux/amd64
+          policy-file: policies/latest-alpine.rego
+          policy-config: /tmp/policy-amd64.json
+          exit-code: true
+          write-comment: false
+
+      - name: Verify latest Alpine (arm64)
+        uses: docker/scout-action@v1
+        with:
+          command: policy
+          image: ${{ steps.build.outputs.image }}
+          platform: linux/arm64
+          policy-file: policies/latest-alpine.rego
+          policy-config: /tmp/policy-arm64.json
+          exit-code: true
+          write-comment: false
+
+      - name: Verify latest Alpine (armv7)
+        uses: docker/scout-action@v1
+        with:
+          command: policy
+          image: ${{ steps.build.outputs.image }}
+          platform: linux/arm/v7
+          policy-file: policies/latest-alpine.rego
+          policy-config: /tmp/policy-armv7.json
+          exit-code: true
+          write-comment: false
+
+      - name: Verify latest Alpine (armv6)
+        uses: docker/scout-action@v1
+        with:
+          command: policy
+          image: ${{ steps.build.outputs.image }}
+          platform: linux/arm/v6
+          policy-file: policies/latest-alpine.rego
           policy-config: /tmp/policy-armv6.json
           exit-code: true
           write-comment: false

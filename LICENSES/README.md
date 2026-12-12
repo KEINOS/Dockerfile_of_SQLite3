@@ -32,6 +32,31 @@ For an older release, use the image digest instead of `latest`. Each image carri
 
 `scripts/scout-policy.py` checks the embedded source archive hashes and license texts before generating exact version-, architecture-, and distribution-specific package exceptions. Uncovered packages remain subject to Scout's default copyleft policy. Source collection fails the build when a recipe, source checksum, or license text cannot be obtained.
 
-The approved-base policy permits only `docker.io/library/alpine:latest`. Its fixed distribution-version allowlist is disabled intentionally: validating new Alpine releases is the purpose of this image. Other policies, including base freshness, attestations, non-root execution, and vulnerability checks, remain enabled. The SBOM scan is retained.
+The approved-base policy permits only `docker.io/library/alpine:latest`. Its fixed distribution-version allowlist is disabled intentionally: validating new Alpine releases is the purpose of this image. Attestations, non-root execution, and vulnerability checks remain enabled. The SBOM scan is retained.
+
+Base freshness is enforced by `policies/latest-alpine.rego`. The current Scout built-in freshness check reports an up-to-date amd64 child digest as stale when comparing it against the multi-platform index. Its replacement checks the actual SLSA provenance against the current `alpine:latest` index and the child manifest for the requested platform; a different architecture, stale digest, missing platform, or missing provenance fails. No architecture-specific digest is hard-coded.
+
+Both policy steps must pass: six standard Scout policies and this platform-aware freshness policy. Supplying a custom policy file makes Scout evaluate that custom set separately, so one invocation must not be used as a substitute for the other.
 
 The same generated policy must be supplied to Scout in pull requests and deployment. Running Scout without it evaluates Docker's generic defaults, which prohibit copyleft packages and may lag newly released Alpine versions.
+
+## Local Validation Before Pushing
+
+Build and test locally before pushing a batch of changes; avoid using repeated CI builds as an implementation loop. For policy-only changes, reuse an existing OCI export instead of recompiling SQLite.
+
+With a multi-platform builder available:
+
+```sh
+validation_dir=$(mktemp -d)
+docker buildx build --pull \
+  --platform linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6 \
+  --sbom=true --provenance=mode=max --tag sqlite3:local \
+  --output "type=oci,dest=$validation_dir/image.tar" .
+mkdir "$validation_dir/oci"
+tar -xf "$validation_dir/image.tar" -C "$validation_dir/oci"
+python3 -B scripts/validate-local.py "$validation_dir/oci"
+```
+
+The validator verifies corresponding sources, both policy groups, runtime SQL tests, and a common SQLite source ID across all four platforms. It imports a single-platform view with unchanged image and attestation digests, avoiding Scout's native-platform selection when inspecting a full local index. Reports are saved outside the repository. An optional `--scout /path/to/docker-scout` selects a task-local CLI version without replacing an installed plugin.
+
+Rerun the final command against the same OCI directory when changing only policies. Use `--no-cache` on the build when a fresh SQLite source download is required; production deployment always uses fresh inputs.

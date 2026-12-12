@@ -6,8 +6,12 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from alpine_base import current_index, digests
 
-def policy(root):
+
+def policy(root, platform, index):
+    digests(index, platform)  # Reject unsupported or missing target platforms.
     data = json.loads((root / "packages.json").read_text())
     if hashlib.sha256((root / "sqlite.tar.gz").read_bytes()).hexdigest() != data["sqlite_sha256"]:
         raise ValueError("SQLite source checksum mismatch")
@@ -38,10 +42,17 @@ def policy(root):
         {"name": "copyleft-license", "config": {"ignored_packages": sorted(set(exceptions))}},
         {"name": "approved-base-images", "config": {
             "allowed_base_images": ["docker.io/library/alpine:latest"],
-            "allowed_distros_only": False}}
+            "allowed_distros_only": False}},
+        # Scout currently compares a child digest against the latest index digest.
+        # Replace that check with the platform-aware provenance policy below.
+        {"name": "no-stale-base-images", "enabled": False},
+        {"name": "latest-alpine-platform", "config": {
+            "digests_by_platform": {p: digests(index, p) for p in
+                ("linux/amd64", "linux/arm64", "linux/arm/v7", "linux/arm/v6")},
+            "platform": platform}}
     ]}
 
 
 if __name__ == "__main__":
-    json.dump(policy(Path(sys.argv[1])), sys.stdout, indent=2)
+    json.dump(policy(Path(sys.argv[1]), sys.argv[2], current_index()), sys.stdout, indent=2)
     print()
