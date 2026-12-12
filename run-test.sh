@@ -47,7 +47,7 @@ AssertEqual() {
   _tmp_expect="$1"
   _tmp_actual="$2"
 
-  if "$_tmp_expect" != "$_tmp_actual"; then
+  if [ "$_tmp_expect" != "$_tmp_actual" ]; then
     echo "Expect: ${_tmp_expect}" >&2
     echo "Actual: ${_tmp_actual}" >&2
     return 1
