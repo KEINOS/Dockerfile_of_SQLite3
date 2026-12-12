@@ -2,6 +2,7 @@
 """Read license materials from the actual built OCI image, without executing it."""
 import hashlib
 import json
+import shutil
 import sys
 import tarfile
 from pathlib import Path
@@ -12,9 +13,12 @@ def blob(layout, descriptor):
     if algorithm != "sha256" or len(checksum) != 64 or any(c not in "0123456789abcdef" for c in checksum):
         raise ValueError("Unsupported blob digest")
     path = layout / "blobs" / algorithm / checksum
+    digest = hashlib.sha256()
     with path.open("rb") as stream:
-        if hashlib.file_digest(stream, "sha256").hexdigest() != checksum:
-            raise ValueError("OCI blob checksum mismatch")
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    if digest.hexdigest() != checksum:
+        raise ValueError("OCI blob checksum mismatch")
     return path
 
 
@@ -42,8 +46,18 @@ def extract(layout, platform, destination):
             for member in tf:
                 name = member.name.removeprefix("./")
                 if name.startswith(prefix) and name != prefix:
-                    member.name = name[len(prefix):]
-                    tf.extract(member, destination, filter="data")
+                    relative = Path(name[len(prefix):])
+                    if relative.is_absolute() or ".." in relative.parts:
+                        raise ValueError("Unsafe license material path")
+                    target = destination / relative
+                    if member.isdir():
+                        target.mkdir(parents=True, exist_ok=True)
+                    elif member.isfile():
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        with tf.extractfile(member) as source, target.open("wb") as output:
+                            shutil.copyfileobj(source, output)
+                    else:
+                        raise ValueError("Links are not permitted in license materials")
     if not (destination / "packages.json").is_file():
         raise ValueError("Image does not contain licensing metadata")
 

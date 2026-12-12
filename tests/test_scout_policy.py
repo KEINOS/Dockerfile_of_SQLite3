@@ -29,7 +29,10 @@ class SourceGateTest(unittest.TestCase):
 
     def test_exact_exception_and_latest_only(self):
         result = module.policy(self.root)["policies"]
-        self.assertEqual(result[0]["config"]["ignored_packages"], ["pkg:apk/alpine/busybox-binsh@1.38.0-r9?arch=x86_64&distro=alpine-3.25.0&upstream=busybox"])
+        self.assertEqual(set(result[0]["config"]["ignored_packages"]), {
+            "pkg:apk/alpine/busybox-binsh@1.38.0-r9?arch=x86_64&distro=alpine-3.25.0&upstream=busybox",
+            "pkg:apk/alpine/busybox-binsh@1.38.0-r9?os_name=alpine&os_version=3.25",
+            "pkg:apk/alpine/busybox@1.38.0-r9?os_name=alpine&os_version=3.25"})
         self.assertEqual(result[1]["config"]["allowed_base_images"], ["docker.io/library/alpine:latest"])
         self.assertFalse(result[1]["config"]["allowed_distros_only"])
 

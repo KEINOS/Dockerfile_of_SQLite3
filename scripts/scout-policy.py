@@ -24,13 +24,18 @@ def policy(root):
         for identifier in set(re.findall(r"[A-Za-z0-9.+-]+", pkg["license"])) - {"AND", "OR", "WITH"}:
             if not (root / "licenses" / f"{identifier}.txt").is_file():
                 raise ValueError(f"Missing license text: {identifier}")
-    for pkg in data["packages"]:
+    for pkg in data["packages"] + data["static_link_inputs"]:
         purl = f"pkg:apk/alpine/{pkg['name']}@{pkg['version']}?arch={pkg['arch']}&distro={distro}"
         if pkg["origin"] != pkg["name"]:
             purl += "&upstream=" + pkg["origin"]
         exceptions.append(purl)
+        # Scout's native indexer uses OS qualifiers; BuildKit/Syft uses arch/distro.
+        # It can also identify the source package inside a bundled APKBUILD.
+        series = ".".join(distro.removeprefix("alpine-").split(".")[:2])
+        for name in {pkg["name"], pkg["origin"]}:
+            exceptions.append(f"pkg:apk/alpine/{name}@{pkg['version']}?os_name=alpine&os_version={series}")
     return {"policies": [
-        {"name": "copyleft-license", "config": {"ignored_packages": exceptions}},
+        {"name": "copyleft-license", "config": {"ignored_packages": sorted(set(exceptions))}},
         {"name": "approved-base-images", "config": {
             "allowed_base_images": ["docker.io/library/alpine:latest"],
             "allowed_distros_only": False}}
