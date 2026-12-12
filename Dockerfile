@@ -120,6 +120,9 @@ COPY --from=licensing /licensing /
 FROM runtime
 ARG BUILDKIT_SBOM_SCAN_STAGE=true
 COPY --from=licensing /licensing /usr/share/sqlite3/licensing
-COPY LICENSES /usr/share/sqlite3/licensing/project
-COPY LICENSE.md /usr/share/sqlite3/licensing/project/MIT.txt
-RUN test -s /usr/share/sqlite3/licensing/packages.json
+COPY --chmod=644 LICENSES/README.md /usr/share/sqlite3/licensing/project/README.md
+COPY --chmod=644 LICENSES/GPL-3.0-or-later.txt /usr/share/sqlite3/licensing/project/GPL-3.0-or-later.txt
+COPY --chmod=644 LICENSE.md /usr/share/sqlite3/licensing/project/MIT.txt
+RUN test -s /usr/share/sqlite3/licensing/packages.json && \
+    test -r /usr/share/sqlite3/licensing/project/README.md && \
+    test -r /usr/share/sqlite3/licensing/project/MIT.txt
