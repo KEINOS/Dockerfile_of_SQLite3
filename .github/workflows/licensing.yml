@@ -42,6 +42,9 @@ jobs:
         uses: docker/scout-action@v1
         with:
           command: policy
+          dockerhub-user: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
+          organization: keinos
           image: local://keinos/sqlite3:pr
           platform: ${{ matrix.platform }}
           policy-config: /tmp/scout-policy.json
