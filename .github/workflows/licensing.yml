@@ -33,7 +33,7 @@ jobs:
       - name: Build and test latest sources with attestations
         run: |
           docker buildx build --pull --platform '${{ matrix.platform }}' \
-            --sbom=true --provenance=mode=max \
+            --sbom=true --provenance=mode=max --metadata-file /tmp/build.json \
             --tag keinos/sqlite3:pr --output type=oci,dest=/tmp/sqlite3.tar .
           mkdir /tmp/sqlite3-oci
           tar -xf /tmp/sqlite3.tar -C /tmp/sqlite3-oci
@@ -42,7 +42,7 @@ jobs:
         run: |
           python3 scripts/extract-licensing.py /tmp/sqlite3-oci '${{ matrix.platform }}' /tmp/licensing
           python3 scripts/scout-policy.py /tmp/licensing '${{ matrix.platform }}' > /tmp/scout-policy.json
-      - name: Evaluate standard Scout policies
+      - name: Required project standard policies
         uses: docker/scout-action@v1
         with:
           command: policy
@@ -54,7 +54,7 @@ jobs:
           policy-config: /tmp/scout-policy.json
           exit-code: true
           write-comment: false
-      - name: Verify latest Alpine for the selected platform
+      - name: Required project Alpine freshness
         uses: docker/scout-action@v1
         with:
           command: policy
@@ -67,3 +67,32 @@ jobs:
           policy-config: /tmp/scout-policy.json
           exit-code: true
           write-comment: false
+      - name: Observe Docker default policies (diagnostic only)
+        uses: docker/scout-action@v1
+        with:
+          command: policy
+          dockerhub-user: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
+          organization: keinos
+          image: local://keinos/sqlite3:pr
+          platform: ${{ matrix.platform }}
+          exit-code: false
+          write-comment: false
+      - name: Explain policy scope and record evaluation inputs
+        if: always()
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          {
+            echo '### Scout evaluation scope'
+            echo 'Project standard policies and Alpine freshness are required release gates.'
+            echo 'Docker defaults are diagnostic: actual GPL/MPL packages may fail the generic copyleft ban.'
+            echo 'Project exceptions are reviewed acceptance decisions, not legal certification.'
+            echo "Platform: $PLATFORM"
+            if [ -f /tmp/build.json ]; then
+              echo "Image index: $(jq -r '."containerimage.digest"' /tmp/build.json)"
+            fi
+            if [ -f /tmp/scout-policy.json ]; then
+              sha256sum /tmp/scout-policy.json policies/accepted-packages.json policies/latest-alpine.rego
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

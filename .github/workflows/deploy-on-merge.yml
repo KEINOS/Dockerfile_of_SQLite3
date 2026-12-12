@@ -65,7 +65,7 @@ jobs:
           version=$(awk '{print $1}' /tmp/licensing-amd64/sqlite-version.txt)
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Evaluate Scout policies (amd64)
+      - name: Required project standard policies (amd64)
         uses: docker/scout-action@v1
         with:
           command: policy
@@ -75,7 +75,7 @@ jobs:
           exit-code: true
           write-comment: false
 
-      - name: Evaluate Scout policies (arm64)
+      - name: Required project standard policies (arm64)
         uses: docker/scout-action@v1
         with:
           command: policy
@@ -85,7 +85,7 @@ jobs:
           exit-code: true
           write-comment: false
 
-      - name: Evaluate Scout policies (armv7)
+      - name: Required project standard policies (armv7)
         uses: docker/scout-action@v1
         with:
           command: policy
@@ -95,7 +95,7 @@ jobs:
           exit-code: true
           write-comment: false
 
-      - name: Evaluate Scout policies (armv6)
+      - name: Required project standard policies (armv6)
         uses: docker/scout-action@v1
         with:
           command: policy
@@ -105,7 +105,7 @@ jobs:
           exit-code: true
           write-comment: false
 
-      - name: Verify latest Alpine (amd64)
+      - name: Required project Alpine freshness (amd64)
         uses: docker/scout-action@v1
         with:
           command: policy
@@ -116,7 +116,7 @@ jobs:
           exit-code: true
           write-comment: false
 
-      - name: Verify latest Alpine (arm64)
+      - name: Required project Alpine freshness (arm64)
         uses: docker/scout-action@v1
         with:
           command: policy
@@ -127,7 +127,7 @@ jobs:
           exit-code: true
           write-comment: false
 
-      - name: Verify latest Alpine (armv7)
+      - name: Required project Alpine freshness (armv7)
         uses: docker/scout-action@v1
         with:
           command: policy
@@ -138,7 +138,7 @@ jobs:
           exit-code: true
           write-comment: false
 
-      - name: Verify latest Alpine (armv6)
+      - name: Required project Alpine freshness (armv6)
         uses: docker/scout-action@v1
         with:
           command: policy
@@ -148,6 +148,55 @@ jobs:
           policy-config: /tmp/policy-armv6.json
           exit-code: true
           write-comment: false
+
+      - name: Observe Docker defaults (amd64, diagnostic only)
+        uses: docker/scout-action@v1
+        with:
+          command: policy
+          image: ${{ steps.build.outputs.image }}
+          platform: linux/amd64
+          exit-code: false
+          write-comment: false
+
+      - name: Observe Docker defaults (arm64, diagnostic only)
+        uses: docker/scout-action@v1
+        with:
+          command: policy
+          image: ${{ steps.build.outputs.image }}
+          platform: linux/arm64
+          exit-code: false
+          write-comment: false
+
+      - name: Observe Docker defaults (armv7, diagnostic only)
+        uses: docker/scout-action@v1
+        with:
+          command: policy
+          image: ${{ steps.build.outputs.image }}
+          platform: linux/arm/v7
+          exit-code: false
+          write-comment: false
+
+      - name: Observe Docker defaults (armv6, diagnostic only)
+        uses: docker/scout-action@v1
+        with:
+          command: policy
+          image: ${{ steps.build.outputs.image }}
+          platform: linux/arm/v6
+          exit-code: false
+          write-comment: false
+
+      - name: Record Scout evaluation scope
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+        run: |
+          {
+            echo '### Scout evaluation scope'
+            echo "Verified multi-platform index: $IMAGE"
+            echo 'Required: project standard policies plus per-platform Alpine freshness, on all four platforms.'
+            echo 'Docker defaults are diagnostic and can reject actual GPL/MPL packages or a newly released Alpine.'
+            echo 'Project exceptions are reviewed acceptance decisions, not legal certification.'
+            sha256sum /tmp/policy-*.json policies/accepted-packages.json policies/latest-alpine.rego
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish the verified candidate as latest and versioned
         env:
@@ -160,7 +209,7 @@ jobs:
       - name: Install cosign
         uses: sigstore/cosign-installer@v4.1.0
 
-      - name: Docker Scout summary
+      - name: Project-configured Scout summary
         uses: docker/scout-action@v1
         with:
           command: quickview
