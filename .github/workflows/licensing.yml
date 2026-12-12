@@ -31,8 +31,7 @@ jobs:
           tar -xf /tmp/sqlite3.tar -C /tmp/sqlite3-oci
       - name: Verify license sources and generate exact package exceptions
         run: |
-          docker buildx build --platform '${{ matrix.platform }}' \
-            --target license-export --output type=local,dest=/tmp/licensing .
+          python3 scripts/extract-licensing.py /tmp/sqlite3-oci '${{ matrix.platform }}' /tmp/licensing
           python3 scripts/scout-policy.py /tmp/licensing > /tmp/scout-policy.json
       - name: Evaluate all Scout policies
         uses: docker/scout-action@v1

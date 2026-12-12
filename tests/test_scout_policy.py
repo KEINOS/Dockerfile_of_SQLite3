@@ -2,6 +2,7 @@ import hashlib
 import importlib.util
 import json
 import tempfile
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -58,3 +59,13 @@ class SourceGateTest(unittest.TestCase):
         (self.root / "sqlite.tar.gz").write_bytes(b"tampered")
         with self.assertRaisesRegex(ValueError, "SQLite source checksum"):
             module.policy(self.root)
+
+
+class SmokeAssertionTest(unittest.TestCase):
+    def test_equality_rejects_different_values(self):
+        script = (Path(__file__).resolve().parents[1] / "run-test.sh").read_text()
+        function = script.split("AssertEqual() {", 1)[1].split("\n}", 1)[0]
+        command = "AssertEqual() {" + function + "\n}\nAssertEqual expected different"
+        result = subprocess.run(["sh", "-c", command], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Expect: expected", result.stderr)

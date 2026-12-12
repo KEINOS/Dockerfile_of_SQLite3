@@ -48,8 +48,10 @@ jobs:
               armv6) platform=linux/arm/v6 ;;
               *) platform="linux/$arch" ;;
             esac
-            docker buildx build --platform "$platform" --target license-export \
-              --output "type=local,dest=/tmp/licensing-$arch" .
+            docker pull --platform "$platform" "keinos/sqlite3@$digest"
+            container=$(docker create --platform "$platform" "keinos/sqlite3@$digest")
+            docker cp "$container:/usr/share/sqlite3/licensing" "/tmp/licensing-$arch"
+            docker rm "$container"
             python3 scripts/scout-policy.py "/tmp/licensing-$arch" > "/tmp/policy-$arch.json"
           done
           version=$(awk '{print $1}' /tmp/licensing-amd64/sqlite-version.txt)

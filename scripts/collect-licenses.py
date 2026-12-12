@@ -2,6 +2,7 @@
 """Archive the exact Alpine sources, recipes and license texts we redistribute."""
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -71,7 +72,10 @@ for pkg in runtime + linked:
     destination = WORK / f"output-{origin}-{commit}"
     # srcpkg fetches and checks APKBUILD source hashes, and includes upstream sources,
     # Alpine patches, configuration, installation scripts, and the APKBUILD.
-    subprocess.run(["abuild", "-F", "-C", str(recipe), "-P", str(destination), "srcpkg"], check=True)
+    environment = os.environ.copy()
+    alpine_series = ".".join(Path("/alpine-release").read_text().strip().split(".")[:2])
+    environment["DISTFILES_MIRROR"] = f"https://distfiles.alpinelinux.org/distfiles/v{alpine_series}"
+    subprocess.run(["abuild", "-F", "-C", str(recipe), "-P", str(destination), "srcpkg"], check=True, env=environment)
     sources = list((destination / "src").glob("*.src.tar.gz"))
     if len(sources) != 1:
         raise ValueError(f"Expected one source archive for {origin}")
