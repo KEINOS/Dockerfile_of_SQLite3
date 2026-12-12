@@ -12,6 +12,11 @@ OUT = Path("/licensing")
 WORK = Path("/tmp/license-sources")
 OUT.mkdir()
 WORK.mkdir()
+APORTS = WORK / "aports"
+subprocess.run(["git", "init", "--quiet", str(APORTS)], check=True)
+subprocess.run(["git", "-C", str(APORTS), "remote", "add", "origin", "https://github.com/alpinelinux/aports.git"], check=True)
+subprocess.run(["git", "-C", str(APORTS), "config", "remote.origin.promisor", "true"], check=True)
+subprocess.run(["git", "-C", str(APORTS), "config", "remote.origin.partialclonefilter", "blob:none"], check=True)
 
 
 def packages(database):
@@ -21,8 +26,14 @@ def packages(database):
                "license": fields["L"], "origin": fields["o"], "commit": fields["c"]}
 
 
-def download(url, destination):
-    subprocess.run(["curl", "--fail", "--location", "--retry", "3", "--output", str(destination), url], check=True)
+def download(url, destination, missing_ok=False):
+    result = subprocess.run(["curl", "--silent", "--show-error", "--fail", "--location", "--retry", "3",
+                             "--write-out", "%{http_code}", "--output", str(destination), url],
+                            stdout=subprocess.PIPE, text=True)
+    if missing_ok and result.returncode == 22 and result.stdout == "404":
+        return False
+    result.check_returncode()
+    return True
 
 
 runtime = list(packages(Path("/runtime-installed")))
@@ -38,8 +49,17 @@ for pkg in runtime + linked:
     if not re.fullmatch(r"[a-zA-Z0-9+_.-]+", origin) or not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("Invalid Alpine source identity")
     archive = WORK / f"{origin}-{commit}.tar.gz"
-    # Archive only this package directory, at the commit recorded in the installed APK.
-    download(f"https://gitlab.alpinelinux.org/alpine/aports/-/archive/{commit}/aports.tar.gz?path=main/{origin}", archive)
+    # The official GitHub mirror avoids GitLab's CI-network access restrictions.
+    # Fetch only trees and lazily retrieve this recipe's blobs at the exact APK commit.
+    subprocess.run(["git", "-C", str(APORTS), "fetch", "--quiet", "--depth=1", "--filter=blob:none", "origin", commit], check=True)
+    for repository in ("main", "community"):
+        path = f"{repository}/{origin}"
+        found = subprocess.check_output(["git", "-C", str(APORTS), "ls-tree", "--name-only", commit, path], text=True).strip()
+        if found:
+            subprocess.run(["git", "-C", str(APORTS), "archive", "--format=tar.gz", f"--output={archive}", commit, path], check=True)
+            break
+    else:
+        raise ValueError(f"No aports recipe for {origin} at {commit}")
     recipe_root = WORK / f"{origin}-{commit}"
     recipe_root.mkdir()
     with tarfile.open(archive) as tf:

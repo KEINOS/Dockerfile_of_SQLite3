@@ -106,7 +106,7 @@ HEALTHCHECK \
 
 # Collect corresponding sources separately, without adding build tools to runtime.
 FROM alpine:latest AS licensing
-RUN apk add --no-cache python3 curl abuild
+RUN apk add --no-cache python3 curl abuild git
 COPY --from=runtime /lib/apk/db/installed /runtime-installed
 COPY --from=runtime /etc/alpine-release /alpine-release
 COPY --from=build /build-installed /build-installed
@@ -114,7 +114,7 @@ COPY --from=build /source-input/sqlite.tar.gz /sqlite.tar.gz
 COPY --from=build /sqlite-version /sqlite-version
 COPY Dockerfile /project-Dockerfile
 COPY scripts/collect-licenses.py /collect-licenses.py
-RUN python3 /collect-licenses.py
+RUN --mount=type=cache,target=/var/cache/distfiles python3 /collect-licenses.py
 
 FROM scratch AS license-export
 COPY --from=licensing /licensing /
