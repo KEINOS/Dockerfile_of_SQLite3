@@ -34,7 +34,8 @@ RUN \
   wget \
   -O sqlite.tar.gz \
   https://www.sqlite.org/src/tarball/sqlite.tar.gz?r=release && \
-  tar xvfz sqlite.tar.gz
+  tar xvfz sqlite.tar.gz && \
+  mkdir /source-input && mv sqlite.tar.gz /source-input/sqlite.tar.gz
 
 # Configure and build only the CLI shell as a fully static binary
 RUN \
@@ -57,12 +58,12 @@ RUN \
 # Copy the test script and run it
 COPY run-test.sh /run-test.sh
 
-RUN /run-test.sh
+RUN /run-test.sh && cp /lib/apk/db/installed /build-installed && sqlite3 --version > /sqlite-version
 
 # -----------------------------------------------------------------------------
 #  Main Stage
 # -----------------------------------------------------------------------------
-FROM alpine:latest
+FROM alpine:latest AS runtime
 
 ARG BUILDKIT_SBOM_SCAN_STAGE=true
 
@@ -102,3 +103,24 @@ HEALTHCHECK \
   --interval=5m \
   --timeout=3s \
   CMD /usr/bin/sqlite3 --version || exit 1
+
+# Collect corresponding sources separately, without adding build tools to runtime.
+FROM alpine:latest AS licensing
+RUN apk add --no-cache python3 curl abuild
+COPY --from=runtime /lib/apk/db/installed /runtime-installed
+COPY --from=runtime /etc/alpine-release /alpine-release
+COPY --from=build /build-installed /build-installed
+COPY --from=build /source-input/sqlite.tar.gz /sqlite.tar.gz
+COPY --from=build /sqlite-version /sqlite-version
+COPY Dockerfile /project-Dockerfile
+COPY scripts/collect-licenses.py /collect-licenses.py
+RUN python3 /collect-licenses.py
+
+FROM scratch AS license-export
+COPY --from=licensing /licensing /
+
+FROM runtime
+COPY --from=licensing /licensing /usr/share/sqlite3/licensing
+COPY LICENSES /usr/share/sqlite3/licensing/project
+COPY LICENSE.md /usr/share/sqlite3/licensing/project/MIT.txt
+RUN test -s /usr/share/sqlite3/licensing/packages.json

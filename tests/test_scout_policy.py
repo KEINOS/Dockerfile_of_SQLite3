@@ -1,0 +1,54 @@
+import hashlib
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("scout_policy", Path(__file__).resolve().parents[1] / "scripts/scout-policy.py")
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+
+class SourceGateTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        (self.root / "licenses").mkdir()
+        (self.root / "licenses/GPL-2.0-only.txt").write_text("license fixture")
+        (self.root / "busybox.src.tar.gz").write_bytes(b"source fixture")
+        (self.root / "alpine-release.txt").write_text("3.25.0\n")
+        self.manifest = {"packages": [{"name": "busybox-binsh", "origin": "busybox", "version": "1.38.0-r9", "arch": "x86_64", "license": "GPL-2.0-only", "source": "busybox.src.tar.gz"}], "static_link_inputs": [], "sources": {"busybox.src.tar.gz": hashlib.sha256(b"source fixture").hexdigest()}}
+        self.write_manifest()
+
+    def write_manifest(self):
+        (self.root / "packages.json").write_text(json.dumps(self.manifest))
+
+    def test_exact_exception_and_latest_only(self):
+        result = module.policy(self.root)["policies"]
+        self.assertEqual(result[0]["config"]["ignored_packages"], ["pkg:apk/alpine/busybox-binsh@1.38.0-r9?arch=x86_64&distro=alpine-3.25.0&upstream=busybox"])
+        self.assertEqual(result[1]["config"]["allowed_base_images"], ["docker.io/library/alpine:latest"])
+        self.assertFalse(result[1]["config"]["allowed_distros_only"])
+
+    def test_tampered_source_rejected(self):
+        (self.root / "busybox.src.tar.gz").write_bytes(b"tampered")
+        with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+            module.policy(self.root)
+
+    def test_uncovered_package_rejected(self):
+        self.manifest["packages"][0]["source"] = "missing.src.tar.gz"
+        self.write_manifest()
+        with self.assertRaisesRegex(ValueError, "Missing sources"):
+            module.policy(self.root)
+
+    def test_missing_license_rejected(self):
+        (self.root / "licenses/GPL-2.0-only.txt").unlink()
+        with self.assertRaisesRegex(ValueError, "Missing license"):
+            module.policy(self.root)
+
+    def test_traversal_rejected(self):
+        self.manifest["sources"] = {"../outside.src.tar.gz": "ignored"}
+        self.write_manifest()
+        with self.assertRaisesRegex(ValueError, "Invalid source"):
+            module.policy(self.root)

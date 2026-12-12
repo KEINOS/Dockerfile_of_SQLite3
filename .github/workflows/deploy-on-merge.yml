@@ -31,64 +31,104 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Build and push image
-        run: ./build-images.sh --push --buildx
+      - name: Build and test a candidate from latest inputs
+        id: build
+        run: |
+          set -euo pipefail
+          candidate="keinos/sqlite3:candidate-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker buildx build --pull --no-cache \
+            --platform linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6 \
+            --sbom=true --provenance=mode=max --metadata-file /tmp/build.json \
+            --tag "$candidate" --push .
+          digest=$(jq -er '."containerimage.digest"' /tmp/build.json)
+          echo "image=keinos/sqlite3@$digest" >> "$GITHUB_OUTPUT"
+          for arch in amd64 arm64 armv7 armv6; do
+            case "$arch" in
+              armv7) platform=linux/arm/v7 ;;
+              armv6) platform=linux/arm/v6 ;;
+              *) platform="linux/$arch" ;;
+            esac
+            docker buildx build --platform "$platform" --target license-export \
+              --output "type=local,dest=/tmp/licensing-$arch" .
+            python3 scripts/scout-policy.py "/tmp/licensing-$arch" > "/tmp/policy-$arch.json"
+          done
+          version=$(awk '{print $1}' /tmp/licensing-amd64/sqlite-version.txt)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Evaluate Scout policies (amd64)
+        uses: docker/scout-action@v1
+        with:
+          command: policy
+          image: ${{ steps.build.outputs.image }}
+          platform: linux/amd64
+          policy-config: /tmp/policy-amd64.json
+          exit-code: true
+          write-comment: false
+
+      - name: Evaluate Scout policies (arm64)
+        uses: docker/scout-action@v1
+        with:
+          command: policy
+          image: ${{ steps.build.outputs.image }}
+          platform: linux/arm64
+          policy-config: /tmp/policy-arm64.json
+          exit-code: true
+          write-comment: false
+
+      - name: Evaluate Scout policies (armv7)
+        uses: docker/scout-action@v1
+        with:
+          command: policy
+          image: ${{ steps.build.outputs.image }}
+          platform: linux/arm/v7
+          policy-config: /tmp/policy-armv7.json
+          exit-code: true
+          write-comment: false
+
+      - name: Evaluate Scout policies (armv6)
+        uses: docker/scout-action@v1
+        with:
+          command: policy
+          image: ${{ steps.build.outputs.image }}
+          platform: linux/arm/v6
+          policy-config: /tmp/policy-armv6.json
+          exit-code: true
+          write-comment: false
+
+      - name: Publish the verified candidate as latest and versioned
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          docker buildx imagetools create \
+            --tag keinos/sqlite3:latest --tag "keinos/sqlite3:$VERSION" "$IMAGE"
 
       - name: Install cosign
         uses: sigstore/cosign-installer@v4.1.0
 
-      # Compare the image built in the pull request with the one in production
-      - name: Docker Scout
-        id: docker-scout
-        if: ${{ github.event_name == 'pull_request' }}
+      - name: Docker Scout summary
         uses: docker/scout-action@v1
         with:
-          command: quickview,compare
-          image: keinos/sqlite3:latest
-          to-latest: true
-          ignore-unchanged: true
-          only-severities: critical,high
-          github-token: ${{ secrets.PERSONAL_ACCESS_TOKEN }}
-          organization: keinos
+          command: quickview
+          image: ${{ steps.build.outputs.image }}
+          platform: linux/amd64
+          policy-config: /tmp/policy-amd64.json
+          write-comment: false
 
-      - name: Sign pushed images with Cosign (keyless)
+      - name: Sign published images with Cosign (keyless)
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
         run: |
           set -euo pipefail
-          set -x  # enable command echo in logs for debugging; remove after verification
-
-          # Default and validation
-          IMAGE="${IMAGE:-keinos/sqlite3}"
-          # Extract the first token of VERSION_SQLITE3 safely.
-          # The file contains lines like: VERSION_SQLITE3='3.50.4 2025-07-30 ...'
-          # This awk picks the value inside single quotes, then takes the first word.
-          VER=$(awk -F"'" '/^VERSION_SQLITE3=/{split($2,a," "); print a[1]; exit}' VERSION_SQLite3.txt)
-          if [ -z "${IMAGE}" ] || [ -z "${VER}" ]; then
-            echo "ERROR: IMAGE or VER is empty" >&2
-            echo "IMAGE='${IMAGE}'" >&2
-            echo "VER='${VER}'" >&2
-            exit 1
-          fi
-
-          for TAG in latest "$VER"; do
-            echo "Inspecting docker.io/${IMAGE}:${TAG}"
-            RAW=$(docker buildx imagetools inspect "docker.io/${IMAGE}:${TAG}" --format '{{json .}}' || true)
-            echo "${RAW}" | jq .  # print full JSON to logs for debugging
-
-            DIGEST=$(printf '%s' "${RAW}" | jq -r '(.manifest.digest // .Manifest.digest // .manifest.manifests[0].digest // .Manifest.manifests[0].digest // .manifests[0].digest // .Descriptor.digest // .Descriptor.Digest // .Digest)')
-
-            if [ -z "${DIGEST:-}" ] || [ "${DIGEST}" = "null" ]; then
-              echo "Failed to extract digest for docker.io/${IMAGE}:${TAG}" >&2
-              exit 1
-            fi
-
-            echo "Signing docker.io/${IMAGE}@${DIGEST}"
-
-            # Retry up to 3 times with 10 seconds intervals.
-            # Avoid transient failures to retrieve OIDC credentials.
-            n=0
-            until [ $n -ge 3 ]; do
-              cosign sign --yes "docker.io/${IMAGE}@${DIGEST}" && break
-              n=$((n+1))
+          for tag in latest "$VERSION"; do
+            digest=$(docker buildx imagetools inspect "keinos/sqlite3:$tag" --format '{{.Manifest.Digest}}')
+            for attempt in 1 2 3; do
+              if cosign sign --yes "docker.io/keinos/sqlite3@$digest"; then
+                break
+              fi
+              if [ "$attempt" -eq 3 ]; then
+                exit 1
+              fi
               sleep 10
             done
           done
