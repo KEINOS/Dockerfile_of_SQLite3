@@ -55,6 +55,9 @@ for pkg in runtime + linked:
     sources = list((destination / "src").glob("*.src.tar.gz"))
     if len(sources) != 1:
         raise ValueError(f"Expected one source archive for {origin}")
+    version, revision = pkg["version"].rsplit("-r", 1)
+    if sources[0].name != f"{origin}-{version}-{revision}.src.tar.gz":
+        raise ValueError(f"Recipe version does not match installed package: {origin}")
     name = f"{origin}-{commit}.src.tar.gz"
     shutil.copyfile(sources[0], OUT / name)
     origins[key] = name
@@ -69,6 +72,7 @@ shutil.copyfile("/sqlite.tar.gz", OUT / "sqlite.tar.gz")
 shutil.copyfile("/project-Dockerfile", OUT / "Dockerfile")
 shutil.copyfile("/sqlite-version", OUT / "sqlite-version.txt")
 shutil.copyfile("/alpine-release", OUT / "alpine-release.txt")
-manifest = {"packages": runtime, "static_link_inputs": linked,
+manifest = {"sqlite_sha256": hashlib.sha256((OUT / "sqlite.tar.gz").read_bytes()).hexdigest(),
+            "packages": runtime, "static_link_inputs": linked,
             "sources": {name: hashlib.sha256((OUT / name).read_bytes()).hexdigest() for name in origins.values()}}
 (OUT / "packages.json").write_text(json.dumps(manifest, indent=2) + "\n")

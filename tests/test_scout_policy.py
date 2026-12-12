@@ -19,7 +19,8 @@ class SourceGateTest(unittest.TestCase):
         (self.root / "licenses/GPL-2.0-only.txt").write_text("license fixture")
         (self.root / "busybox.src.tar.gz").write_bytes(b"source fixture")
         (self.root / "alpine-release.txt").write_text("3.25.0\n")
-        self.manifest = {"packages": [{"name": "busybox-binsh", "origin": "busybox", "version": "1.38.0-r9", "arch": "x86_64", "license": "GPL-2.0-only", "source": "busybox.src.tar.gz"}], "static_link_inputs": [], "sources": {"busybox.src.tar.gz": hashlib.sha256(b"source fixture").hexdigest()}}
+        (self.root / "sqlite.tar.gz").write_bytes(b"sqlite source fixture")
+        self.manifest = {"sqlite_sha256": hashlib.sha256(b"sqlite source fixture").hexdigest(), "packages": [{"name": "busybox-binsh", "origin": "busybox", "version": "1.38.0-r9", "arch": "x86_64", "license": "GPL-2.0-only", "source": "busybox.src.tar.gz"}], "static_link_inputs": [], "sources": {"busybox.src.tar.gz": hashlib.sha256(b"source fixture").hexdigest()}}
         self.write_manifest()
 
     def write_manifest(self):
@@ -51,4 +52,9 @@ class SourceGateTest(unittest.TestCase):
         self.manifest["sources"] = {"../outside.src.tar.gz": "ignored"}
         self.write_manifest()
         with self.assertRaisesRegex(ValueError, "Invalid source"):
+            module.policy(self.root)
+
+    def test_sqlite_source_tampering_rejected(self):
+        (self.root / "sqlite.tar.gz").write_bytes(b"tampered")
+        with self.assertRaisesRegex(ValueError, "SQLite source checksum"):
             module.policy(self.root)

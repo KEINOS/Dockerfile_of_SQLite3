@@ -56,7 +56,7 @@ RUN \
   ! readelf -l $(which sqlite3) | grep -q 'INTERP'
 
 # Copy the test script and run it
-COPY run-test.sh /run-test.sh
+COPY --chmod=755 run-test.sh /run-test.sh
 
 RUN /run-test.sh && cp /lib/apk/db/installed /build-installed && sqlite3 --version > /sqlite-version
 
@@ -68,7 +68,7 @@ FROM alpine:latest AS runtime
 ARG BUILDKIT_SBOM_SCAN_STAGE=true
 
 COPY --from=build /usr/bin/sqlite3 /usr/bin/sqlite3
-COPY run-test.sh /run-test.sh
+COPY --chmod=755 run-test.sh /run-test.sh
 
 # Ensure to be up-to-date (fix issue #32, CVE-2022-3996)
 RUN apk update --no-cache && \

@@ -9,6 +9,8 @@ from pathlib import Path
 
 def policy(root):
     data = json.loads((root / "packages.json").read_text())
+    if hashlib.sha256((root / "sqlite.tar.gz").read_bytes()).hexdigest() != data["sqlite_sha256"]:
+        raise ValueError("SQLite source checksum mismatch")
     for source, checksum in data["sources"].items():
         if Path(source).name != source or not source.endswith(".src.tar.gz"):
             raise ValueError("Invalid source archive path")
