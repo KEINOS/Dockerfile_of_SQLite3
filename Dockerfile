@@ -65,8 +65,6 @@ RUN /run-test.sh && cp /lib/apk/db/installed /build-installed && sqlite3 --versi
 # -----------------------------------------------------------------------------
 FROM alpine:latest AS runtime
 
-ARG BUILDKIT_SBOM_SCAN_STAGE=true
-
 COPY --from=build /usr/bin/sqlite3 /usr/bin/sqlite3
 COPY --chmod=755 run-test.sh /run-test.sh
 
@@ -120,6 +118,7 @@ FROM scratch AS license-export
 COPY --from=licensing /licensing /
 
 FROM runtime
+ARG BUILDKIT_SBOM_SCAN_STAGE=true
 COPY --from=licensing /licensing /usr/share/sqlite3/licensing
 COPY LICENSES /usr/share/sqlite3/licensing/project
 COPY LICENSE.md /usr/share/sqlite3/licensing/project/MIT.txt

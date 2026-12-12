@@ -18,6 +18,10 @@ jobs:
         platform: [linux/amd64, linux/arm64, linux/arm/v7, linux/arm/v6]
     steps:
       - uses: actions/checkout@v6
+      - uses: docker/setup-docker-action@v5.7.0
+        with:
+          daemon-config: |
+            {"features":{"containerd-snapshotter":true}}
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - name: Test policy generator
@@ -29,6 +33,7 @@ jobs:
             --tag keinos/sqlite3:pr --output type=oci,dest=/tmp/sqlite3.tar .
           mkdir /tmp/sqlite3-oci
           tar -xf /tmp/sqlite3.tar -C /tmp/sqlite3-oci
+          docker load --input /tmp/sqlite3.tar
       - name: Verify license sources and generate exact package exceptions
         run: |
           python3 scripts/extract-licensing.py /tmp/sqlite3-oci '${{ matrix.platform }}' /tmp/licensing
@@ -37,7 +42,7 @@ jobs:
         uses: docker/scout-action@v1
         with:
           command: policy
-          image: oci-dir:///tmp/sqlite3-oci
+          image: local://keinos/sqlite3:pr
           platform: ${{ matrix.platform }}
           policy-config: /tmp/scout-policy.json
           exit-code: true
