@@ -7,12 +7,29 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from alpine_base import current_index, digests
+from alpine_base import current_index, current_release, digests
 
 
-def policy(root, platform, index):
+ACCEPTANCE = Path(__file__).resolve().parents[1] / "policies/accepted-packages.json"
+
+
+def policy(root, platform, index, release, acceptance=None):
     digests(index, platform)  # Reject unsupported or missing target platforms.
+    accepted = json.loads((acceptance or ACCEPTANCE).read_text())["packages"]
+    approved = {(p["scope"], p["name"], p["origin"], p["license"]) for p in accepted}
     data = json.loads((root / "packages.json").read_text())
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", release):
+        raise ValueError("Invalid official Alpine release")
+    if (root / "alpine-release.txt").read_text().strip() != release:
+        raise ValueError("Image distribution does not match official latest Alpine")
+    for scope in ("packages", "static_link_inputs"):
+        for pkg in data[scope]:
+            if (scope, pkg["name"], pkg["origin"], pkg["license"]) not in approved:
+                raise ValueError(f"Unapproved package/origin/license: {scope}: {pkg['name']} ({pkg['license']})")
+            expected_arch = {"linux/amd64": "x86_64", "linux/arm64": "aarch64",
+                             "linux/arm/v7": "armv7", "linux/arm/v6": "armhf"}[platform]
+            if pkg["arch"] != expected_arch:
+                raise ValueError(f"Package architecture mismatch: {pkg['name']}")
     if hashlib.sha256((root / "sqlite.tar.gz").read_bytes()).hexdigest() != data["sqlite_sha256"]:
         raise ValueError("SQLite source checksum mismatch")
     for source, checksum in data["sources"].items():
@@ -42,7 +59,8 @@ def policy(root, platform, index):
         {"name": "copyleft-license", "config": {"ignored_packages": sorted(set(exceptions))}},
         {"name": "approved-base-images", "config": {
             "allowed_base_images": ["docker.io/library/alpine:latest"],
-            "allowed_distros_only": False}},
+            "allowed_distros_only": True,
+            "allowed_distros": [{"name": "alpine", "version": ".".join(release.split(".")[:2])}]}},
         # Scout currently compares a child digest against the latest index digest.
         # Replace that check with the platform-aware provenance policy below.
         {"name": "no-stale-base-images", "enabled": False},
@@ -54,5 +72,7 @@ def policy(root, platform, index):
 
 
 if __name__ == "__main__":
-    json.dump(policy(Path(sys.argv[1]), sys.argv[2], current_index()), sys.stdout, indent=2)
+    index = current_index()
+    platform = sys.argv[2]
+    json.dump(policy(Path(sys.argv[1]), platform, index, current_release(index, platform)), sys.stdout, indent=2)
     print()

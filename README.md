@@ -91,6 +91,37 @@ $ docker pull keinos/sqlite3:latest
 **snip**
 ```
 
+### Evaluate the image with Docker Scout
+
+For a diagnostic report using Docker's built-in defaults:
+
+```sh
+docker scout policy keinos/sqlite3:latest --platform linux/arm64
+```
+
+Choose your target: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, or `linux/arm/v6`. A generic copyleft prohibition can report GPL/MPL packages even when their license texts and corresponding sources are included. Newly released Alpine versions can also be outside Docker's built-in distribution list. These findings are different from missing distribution materials.
+
+For this project's fail-fast acceptance criteria, use Docker with Buildx, Python 3.9 or newer, and Docker Scout 1.30.0 or newer:
+
+```sh
+git clone https://github.com/KEINOS/Dockerfile_of_SQLite3.git
+cd Dockerfile_of_SQLite3
+python3 -B scripts/check-image.py keinos/sqlite3:latest \
+  --platform linux/arm64 --output ./scout-report
+```
+
+Use a new or empty report directory. The command resolves the image to an immutable multi-platform index, extracts its materials without running the image, and verifies approved package/origin/license combinations and source hashes. It independently reads the official latest Alpine release for the selected architecture. It then runs three evaluations against the same image:
+
+| Evaluation | Role |
+| --- | --- |
+| Docker defaults | Diagnostic comparison; may report copyleft or distribution-list findings |
+| Project standard policies | Required: reviewed package exceptions, approved Alpine distribution, vulnerabilities, attestations, and non-root user |
+| Project Alpine freshness | Required: provenance matches the current Alpine index or the correct platform's child digest |
+
+The command succeeds only when both project groups pass; Scout execution errors also fail. It saves individual reports, policy configuration, result codes, image index/child digests, evaluator version, and policy hashes in the report directory. An explicit image digest can replace `latest` to reproduce the image selection. Vulnerability data and the official latest Alpine are checked at evaluation time, so results can change later; a newly published Alpine can correctly make an older image fail freshness.
+
+Project exceptions express our reviewed acceptance of specific licenses; they do not certify legal compliance. New packages or changed license expressions in the image inventory require review rather than automatic approval. This helper checks our published image materials; it does not independently prove inventory completeness or third-party image authenticity. The image's SBOM retains the actual licenses. Pulling the image does not apply this project's policy to your own Scout commands: adopting it is an explicit choice. See [licenses and policy details](LICENSES/README.md) and [Docker's evaluation configuration](https://docs.docker.com/scout/policy/local/).
+
 ### Specify the version to pull
 
 ```shellsession

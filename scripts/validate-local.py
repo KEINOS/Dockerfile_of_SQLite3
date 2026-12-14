@@ -23,6 +23,7 @@ def load(name):
 
 extractor = load("extract-licensing")
 policy = load("scout-policy")
+checker = load("check-image")
 
 
 def platform_index(layout, document, platform):
@@ -116,15 +117,15 @@ def main():
         if version != reference:
             raise ValueError("SQLite source ID differs between platforms")
         config = output / (name + "-policy.json")
-        config.write_text(json.dumps(policy.policy(licensing, platform, latest)))
+        config.write_text(json.dumps(policy.policy(licensing, platform, latest, policy.current_release(latest, platform))))
         tag = "sqlite3:local-policy-" + name
         # Scout's local image inspector selects the native child of a full index.
         # A single-platform view avoids that bug and preserves SBOM/provenance.
         import_platform(args.layout, platform, tag, output / (name + "-load.log"))
-        for group, extra in [("standard", []), ("freshness", ["--policy-file", str(ROOT / "policies/latest-alpine.rego")])]:
-            report = check(scout + ["policy", "local://" + tag, "--platform", platform, "--policy-config", str(config), "--exit-code"] + extra,
-                           output / (name + "-" + group + ".log"))
-            print(platform, next(line for line in report.splitlines() if "Policy status" in line), flush=True)
+        reports = output / (name + "-reports")
+        reports.mkdir()
+        if not checker.evaluate(scout, "local://" + tag, platform, reports, config):
+            raise RuntimeError(f"Project policies failed: {platform}; see {reports}")
         check(["docker", "run", "--rm", "--platform", platform, "--network", "none", "--read-only", "--tmpfs", "/tmp",
                "--cap-drop", "ALL", "--security-opt", "no-new-privileges", tag, "/run-test.sh"], output / (name + "-smoke.log"))
         print(platform, "runtime smoke: pass", flush=True)

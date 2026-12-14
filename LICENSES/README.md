@@ -30,15 +30,19 @@ For an older release, use the image digest instead of `latest`. Each image carri
 
 ## Docker Scout Policy
 
-`scripts/scout-policy.py` checks the embedded source archive hashes and license texts before generating exact version-, architecture-, and distribution-specific package exceptions. Uncovered packages remain subject to Scout's default copyleft policy. Source collection fails the build when a recipe, source checksum, or license text cannot be obtained.
+`policies/accepted-packages.json` records reviewed scope, package name, origin, and exact SPDX license expression combinations. Versions are deliberately not pinned. New packages, origins, scope changes, and license-expression changes fail policy generation and require an explicit review of this file. Do not regenerate the acceptance list automatically from a new image.
 
-The approved-base policy permits only `docker.io/library/alpine:latest`. Its fixed distribution-version allowlist is disabled intentionally: validating new Alpine releases is the purpose of this image. Attestations, non-root execution, and vulnerability checks remain enabled. The SBOM scan is retained.
+`scripts/scout-policy.py` checks these approvals, target architecture, embedded source archive hashes, and license texts before generating version-, architecture-, and distribution-specific package exceptions. Source collection fails the build when a recipe, source checksum, or license text cannot be obtained. These checks provide distribution materials and a review gate; they do not automatically establish that every legal obligation has been met.
+
+The approved-base policy permits only `docker.io/library/alpine:latest` and keeps distribution checking enabled. The generator resolves the official latest Alpine index, reads `/etc/alpine-release` from the selected immutable official child without executing it, and permits only that Alpine series. The candidate must report the same release. This replaces Docker's curated distribution list with a narrow independently derived allowance while retaining latest-release testing. Attestations, non-root execution, vulnerability checks, and the actual SBOM licenses remain enabled.
 
 Base freshness is enforced by `policies/latest-alpine.rego`. The current Scout built-in freshness check reports an up-to-date amd64 child digest as stale when comparing it against the multi-platform index. Its replacement checks the actual SLSA provenance against the current `alpine:latest` index and the child manifest for the requested platform; a different architecture, stale digest, missing platform, or missing provenance fails. No architecture-specific digest is hard-coded.
 
 Both policy steps must pass: six standard Scout policies and this platform-aware freshness policy. Supplying a custom policy file makes Scout evaluate that custom set separately, so one invocation must not be used as a substitute for the other.
 
-The same generated policy must be supplied to Scout in pull requests and deployment. Running Scout without it evaluates Docker's generic defaults, which prohibit copyleft packages and may lag newly released Alpine versions.
+The same generated policy must be supplied to Scout in pull requests and deployment. Running Scout without it evaluates Docker's generic defaults, which prohibit copyleft packages and may lag newly released Alpine versions. CI records these default results separately as diagnostics, with project gates clearly labelled. It must not describe a configured pass as a default-policy pass.
+
+For published images, use the [README Scout example](../README.md#evaluate-the-image-with-docker-scout). The helper freezes the image index, extracts materials for the requested target, generates the reviewed configuration, and runs defaults plus both required project groups. It saves evaluator/policy identities and all result codes. No consumer policy is automatically changed by a pull.
 
 ## Local Validation Before Pushing
 
